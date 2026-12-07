@@ -2,7 +2,7 @@
 
 Previsioni meteo a 3 giorni per tutti i comuni italiani, aggiornate due volte al giorno dal modello ICON-2I dell'Agenzia ItaliaMeteo (open data).
 
-Per chi cerca casa o la visita: che tempo farà nei prossimi giorni nel comune, ora per ora e giorno per giorno.
+Per chi cerca casa o la visita: che tempo farà nei prossimi giorni nel comune, ora per ora e giorno per giorno. Oltre a temperatura, pioggia, neve, vento e nuvole: ore di sole e radiazione solare, zero termico e quota neve, neve al suolo, nubi per livello, temperatura del suolo e rischio temporali (instabilità e indice fulmini).
 
 ## Dove sono i dati
 
@@ -24,7 +24,8 @@ Il contenuto di ogni file è descritto in [README_DATI.md](README_DATI.md).
    - scarica da MeteoHub la corsa più recente completa di ICON-2I (griglia di circa 2 km, passo orario, circa 72 ore);
    - per ogni comune prende il punto di griglia più vicino. Per i comuni costieri preferisce un punto di terraferma entro 5 km, così la temperatura non è quella del mare;
    - corregge temperatura e punto di rugiada per la differenza tra la quota del modello e quella del comune (6,5 °C ogni 1.000 m). Questo conta molto nei comuni di montagna e di valle;
-   - trasforma le piogge e le nevicate cumulate dall'inizio della corsa in valori orari;
+   - trasforma i valori cumulati o mediati dall'inizio della corsa (piogge, nevicate, radiazione) in valori orari;
+   - stima le ore di sole dalla radiazione diretta e dall'altezza del sole (criterio WMO);
    - scrive le previsioni orarie e un riepilogo per giorno in ora italiana.
 
 Se la corsa più recente è già stata elaborata, il workflow termina senza fare nulla.

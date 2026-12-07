@@ -21,6 +21,16 @@ Una riga per comune e giorno. Compaiono solo i giorni coperti dal modello per al
 | `umidita_media` | Umidità relativa % |
 | `pressione_media_hpa` | Pressione al livello del mare |
 | `codice_condizione`, `condizione` | Tempo prevalente: `sereno`, `poco_nuvoloso`, `nuvoloso`, `coperto`, `nebbia`, `pioggia_debole`, `pioggia`, `pioggia_forte`, `rovesci`, `neve`, `temporale` |
+| `ore_sole` | Ore di sole stimate (criterio WMO: radiazione diretta normale ≥ 120 W/m²) |
+| `radiazione_kwh_m2` | Energia solare totale ricevuta al suolo nella giornata (kWh/m²) |
+| `nubi_basse_media`, `nubi_medie_media`, `nubi_alte_media` | % di cielo coperto per livello di nubi |
+| `zero_termico_min_m` | Quota più bassa dello zero termico nella giornata (m) |
+| `quota_neve_min_m` | Quota più bassa a cui può nevicare nella giornata (m) |
+| `neve_al_suolo_max_cm` | Altezza massima del manto nevoso nel punto del modello (cm) |
+| `temperatura_suolo_min`, `temperatura_suolo_max` | Temperatura della superficie del terreno (°C, corretta per la quota) |
+| `cape_max` | Energia disponibile per i temporali (J/kg): sopra ~800 l'atmosfera è instabile |
+| `indice_fulmini_max` | Indice di potenziale fulmini del modello (LPI, J/kg) |
+| `rischio_temporali` | `alto` (temporale previsto o LPI ≥ 2), `medio` (LPI ≥ 0,5 o CAPE ≥ 800), `basso` |
 
 ## previsioni_orarie.csv.gz
 
@@ -39,6 +49,14 @@ Una riga per comune e ora, circa 72 ore. Il file è compresso con gzip.
 | `pressione_hpa` | Al livello del mare |
 | `codice_ww` | Codice del tempo presente del modello (WMO 4677) |
 | `condizione` | Stessi codici del file giornaliero |
+| `nubi_basse`, `nubi_medie`, `nubi_alte` | % per livello di nubi |
+| `zero_termico_m`, `quota_neve_m` | Quota dello zero termico e quota neve (m); vuota se il modello non la calcola |
+| `neve_al_suolo_cm` | Altezza del manto nevoso (cm) |
+| `radiazione_wm2`, `radiazione_diretta_wm2` | Radiazione solare globale e diretta al suolo, media dell'ora (W/m²) |
+| `sole_minuti` | 60 se nell'ora c'è sole (criterio WMO), altrimenti 0 |
+| `temperatura_suolo` | Temperatura della superficie del terreno (°C) |
+| `cape` | Energia disponibile per i temporali (J/kg) |
+| `indice_fulmini` | Indice di potenziale fulmini (LPI, J/kg) |
 
 ## punti_comuni.csv
 

@@ -56,9 +56,20 @@ VARIABILI = {
     "VMAX_10M": "heightAboveGround-10",
     "WW": "surface",
     "PMSL": "meanSea",
+    # dati aggiuntivi (il file è uno solo per cartella)
+    "HZEROCL": "",   # zero termico (m)
+    "SNOWLMT": "",   # quota neve (m)
+    "H_SNOW": "",    # altezza della neve al suolo (m)
+    "ASWDIR_S": "",  # radiazione solare diretta al suolo (W/m²)
+    "ASWDIFD_S": "", # radiazione solare diffusa al suolo (W/m²)
+    "LPI": "",       # indice di potenziale fulmini (J/kg)
+    "CAPE_ML": "",   # energia potenziale convettiva (J/kg)
+    "CLCL": "",      # nubi basse (%)
+    "CLCM": "",      # nubi medie (%)
+    "CLCH": "",      # nubi alte (%)
+    "T_G": "",       # temperatura della superficie del suolo (K)
 }
 COSTANTI = {"HSURF": "surface", "FR_LAND": "surface"}
-CUMULATE = {"TOT_PREC", "SNOW_GSP", "SNOW_CON"}
 
 CONDIZIONI = {
     "sereno": "Sereno",
@@ -208,18 +219,21 @@ def punti_griglia(punti, lat, lon, terra):
 
 
 def serie(percorso, indici, nome, avvisi):
-    """Valori orari per i comuni: {istante: array}. Le variabili cumulate dall'inizio della corsa
-    vengono trasformate in valori dell'ora."""
+    """Valori orari per i comuni: {istante: array}. Le variabili cumulate, mediate o massime
+    dall'inizio della corsa vengono trasformate in valori dell'ora."""
     grezzi = {}
     passi = Counter()
+    tipi = set()
     for _, ch, valori in messaggi(percorso):
         grezzi[validita(ch)] = (ch["startStep"], ch["endStep"], valori[indici])
+        tipi.add(ch["stepType"])
         durata = ch["endStep"] - ch["startStep"]
         passi[f'{ch["stepType"]}:' + ("dall'inizio" if ch["startStep"] == 0 and durata > 1 else f"{durata}h")] += 1
     print(f"  {nome}: {len(grezzi)} istanti, tipi di passo {dict(passi)}")
     istanti = sorted(grezzi)
     out = {}
-    if nome in CUMULATE:
+    tipo = tipi.pop() if len(tipi) == 1 else "instant"
+    if tipo in ("accum", "avg"):
         precedente = None
         for t in istanti:
             s, e, v = grezzi[t]
@@ -227,7 +241,10 @@ def serie(percorso, indici, nome, avvisi):
                 out[t] = v
             elif s == 0 and e > 0:
                 if precedente is not None and precedente[0] == e - 1:
-                    out[t] = v - precedente[1]
+                    if tipo == "accum":
+                        out[t] = v - precedente[1]
+                    else:  # media dall'inizio: media dell'ultima ora
+                        out[t] = v * e - precedente[1] * (e - 1)
                 else:
                     avvisi.append(f"{nome}: manca il passo prima di +{e}h")
             elif e != 0:
@@ -236,7 +253,7 @@ def serie(percorso, indici, nome, avvisi):
                 precedente = (e, v)
         for t in out:
             out[t] = np.clip(out[t], 0, None)
-    elif nome == "VMAX_10M":
+    elif tipo in ("max", "min"):
         precedente = None
         for t in istanti:
             s, e, v = grezzi[t]
@@ -248,7 +265,7 @@ def serie(percorso, indici, nome, avvisi):
                     out[t] = np.where(v > precedente + 0.05, v, np.nan)
                 precedente = v
         if any(e - s > 1 for s, e, _ in grezzi.values()):
-            avvisi.append("VMAX_10M cumulata dall'inizio della corsa: raffica oraria stimata")
+            avvisi.append(f"{nome}: massimo dall'inizio della corsa, valore orario stimato")
     else:
         for t in istanti:
             out[t] = grezzi[t][2]
@@ -316,9 +333,53 @@ def settore(u, v):
     return SETTORI[int((gradi + 22.5) // 45) % 8]
 
 
+def elevazione_sole(t, lat, lon):
+    """Altezza del sole sull'orizzonte (gradi) all'istante t (UTC) per array di lat/lon."""
+    g = 2 * math.pi / 365 * (t.timetuple().tm_yday - 1 + (t.hour + t.minute / 60 - 12) / 24)
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                    - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    minuti = t.hour * 60 + t.minute + eqt + 4 * lon
+    angolo_orario = np.radians(minuti / 4 - 180)
+    la = np.radians(lat)
+    sin_el = np.sin(la) * math.sin(decl) + np.cos(la) * math.cos(decl) * np.cos(angolo_orario)
+    return np.degrees(np.arcsin(np.clip(sin_el, -1, 1)))
+
+
+def nan_min(xs):
+    a = np.array(xs, dtype=float)
+    return float(np.nanmin(a)) if np.any(~np.isnan(a)) else float("nan")
+
+
+def nan_max(xs):
+    a = np.array(xs, dtype=float)
+    return float(np.nanmax(a)) if np.any(~np.isnan(a)) else float("nan")
+
+
+def nan_mean(xs):
+    a = np.array(xs, dtype=float)
+    return float(np.nanmean(a)) if np.any(~np.isnan(a)) else float("nan")
+
+
+def rischio_temporali(ore):
+    fulmini = nan_max([o["lpi"] for o in ore])
+    cape = nan_max([o["cape"] for o in ore])
+    if any(o["condizione"] == "temporale" for o in ore) or fulmini >= 2:
+        return "alto"
+    if fulmini >= 0.5 or cape >= 800:
+        return "medio"
+    return "basso"
+
+
 def umidita(t, td):
     a, b = 17.625, 243.04
     return np.clip(100 * np.exp(a * td / (b + td) - a * t / (b + t)), 0, 100)
+
+
+def r0(x):
+    return "" if x is None or (isinstance(x, float) and math.isnan(x)) or (
+        isinstance(x, np.floating) and np.isnan(x)) else int(round(float(x)))
 
 
 def r1(x):
@@ -413,7 +474,11 @@ def main():
         os.makedirs(args.uscita, exist_ok=True)
         campi_ora = ["codice_istat", "data_ora", "temperatura", "umidita", "precipitazione_mm", "neve_cm",
                      "nuvolosita", "vento_kmh", "direzione_vento_gradi", "direzione_vento", "raffica_kmh",
-                     "pressione_hpa", "codice_ww", "condizione"]
+                     "pressione_hpa", "codice_ww", "condizione", "nubi_basse", "nubi_medie", "nubi_alte",
+                     "zero_termico_m", "quota_neve_m", "neve_al_suolo_cm", "radiazione_wm2",
+                     "radiazione_diretta_wm2", "sole_minuti", "temperatura_suolo", "cape", "indice_fulmini"]
+        plat = np.array([p["lat"] for p in punti])
+        plon = np.array([p["lon"] for p in punti])
         per_giorno = defaultdict(list)  # (indice comune, data) -> ore
         nan = np.full(len(punti), np.nan)
         with gzip.open(os.path.join(args.uscita, "previsioni_orarie.csv.gz"), "wt", encoding="utf-8",
@@ -429,6 +494,15 @@ def main():
                 raffica = np.fmax(g["VMAX_10M"] * 3.6, vento)
                 neve = np.nan_to_num(g["SNOW_GSP"], nan=0) + np.nan_to_num(g["SNOW_CON"], nan=0)  # mm acqua ≈ cm neve
                 pioggia = np.nan_to_num(g["TOT_PREC"], nan=0)
+                diretta = g["ASWDIR_S"]
+                globale = diretta + g["ASWDIFD_S"]
+                # soleggiamento (criterio WMO): sole se la radiazione diretta normale supera 120 W/m²;
+                # la radiazione è la media dell'ora precedente, l'altezza del sole è presa a metà ora
+                elev = elevazione_sole(t - timedelta(minutes=30), plat, plon)
+                normale = np.where(elev > 3, diretta / np.sin(np.radians(np.maximum(elev, 3))), 0)
+                sole = np.where(np.isnan(diretta), np.nan, np.where(normale >= 120, 60, 0))
+                suolo = g["T_G"] - 273.15 + correzione
+                neve_suolo = g["H_SNOW"] * 100
                 locale = t.astimezone(ROMA)
                 stamp = locale.isoformat(timespec="minutes")
                 for i, p in enumerate(punti):
@@ -443,19 +517,32 @@ def main():
                     w.writerow([p["codice_istat"], stamp, riga["temperatura"], riga["umidita"],
                                 riga["precipitazione_mm"], riga["neve_cm"], riga["nuvolosita"], riga["vento_kmh"],
                                 gradi, settore(u, v), riga["raffica_kmh"], riga["pressione_hpa"],
-                                "" if np.isnan(g["WW"][i]) else int(round(g["WW"][i])), cond])
+                                "" if np.isnan(g["WW"][i]) else int(round(g["WW"][i])), cond,
+                                r1(g["CLCL"][i]), r1(g["CLCM"][i]), r1(g["CLCH"][i]),
+                                r0(g["HZEROCL"][i]), r0(g["SNOWLMT"][i]), r1(neve_suolo[i]),
+                                r0(globale[i]), r0(diretta[i]), r0(sole[i]), r1(suolo[i]),
+                                r0(g["CAPE_ML"][i]), r1(g["LPI"][i])])
                     per_giorno[(i, locale.date())].append({
                         "ora_locale": locale.hour, "temperatura": float(temp[i]), "umidita": float(um[i]),
                         "precipitazione_mm": float(pioggia[i]), "neve_cm": float(neve[i]),
                         "nuvolosita": float(g["CLCT"][i]), "vento": float(vento[i]),
                         "raffica": float(raffica[i]), "u": u, "v": v,
                         "pressione": float(g["PMSL"][i] / 100), "condizione": cond,
+                        "nubi_basse": float(g["CLCL"][i]), "nubi_medie": float(g["CLCM"][i]),
+                        "nubi_alte": float(g["CLCH"][i]), "zero_termico": float(g["HZEROCL"][i]),
+                        "quota_neve": float(g["SNOWLMT"][i]), "neve_suolo": float(neve_suolo[i]),
+                        "radiazione": float(globale[i]), "sole": float(sole[i]), "suolo": float(suolo[i]),
+                        "cape": float(g["CAPE_ML"][i]), "lpi": float(g["LPI"][i]),
                     })
 
         campi_giorno = ["codice_istat", "comune", "sigla_provincia", "data", "ore_previste", "dalle", "alle",
                         "temperatura_min", "temperatura_max", "precipitazione_mm", "ore_pioggia", "neve_cm",
                         "vento_medio_kmh", "raffica_max_kmh", "direzione_vento", "nuvolosita_media",
-                        "umidita_media", "pressione_media_hpa", "codice_condizione", "condizione"]
+                        "umidita_media", "pressione_media_hpa", "codice_condizione", "condizione",
+                        "ore_sole", "radiazione_kwh_m2", "nubi_basse_media", "nubi_medie_media",
+                        "nubi_alte_media", "zero_termico_min_m", "quota_neve_min_m", "neve_al_suolo_max_cm",
+                        "temperatura_suolo_min", "temperatura_suolo_max", "cape_max", "indice_fulmini_max",
+                        "rischio_temporali"]
         giorni = Counter()
         with open(os.path.join(args.uscita, "previsioni_giornaliere.csv"), "w", encoding="utf-8",
                   newline="") as f:
@@ -483,6 +570,19 @@ def main():
                     "nuvolosita_media": r1(media("nuvolosita")), "umidita_media": r1(media("umidita")),
                     "pressione_media_hpa": r1(media("pressione")),
                     "codice_condizione": cod, "condizione": CONDIZIONI[cod],
+                    "ore_sole": r1(sum(o["sole"] for o in ore if not math.isnan(o["sole"])) / 60),
+                    "radiazione_kwh_m2": r1(sum(o["radiazione"] for o in ore if not math.isnan(o["radiazione"])) / 1000),
+                    "nubi_basse_media": r1(nan_mean([o["nubi_basse"] for o in ore])),
+                    "nubi_medie_media": r1(nan_mean([o["nubi_medie"] for o in ore])),
+                    "nubi_alte_media": r1(nan_mean([o["nubi_alte"] for o in ore])),
+                    "zero_termico_min_m": r0(nan_min([o["zero_termico"] for o in ore])),
+                    "quota_neve_min_m": r0(nan_min([o["quota_neve"] for o in ore])),
+                    "neve_al_suolo_max_cm": r1(nan_max([o["neve_suolo"] for o in ore])),
+                    "temperatura_suolo_min": r1(nan_min([o["suolo"] for o in ore])),
+                    "temperatura_suolo_max": r1(nan_max([o["suolo"] for o in ore])),
+                    "cape_max": r0(nan_max([o["cape"] for o in ore])),
+                    "indice_fulmini_max": r1(nan_max([o["lpi"] for o in ore])),
+                    "rischio_temporali": rischio_temporali(ore),
                 })
 
         with open(os.path.join(args.uscita, "punti_comuni.csv"), "w", encoding="utf-8", newline="") as f:
