@@ -134,11 +134,15 @@ def messaggi(percorso):
             if gid is None:
                 break
             try:
+                # i passi possono essere codificati in minuti o come testo ("1h"): li leggo sempre in ore intere
+                eccodes.codes_set(gid, "stepUnits", "h")
                 chiavi = {
                     k: eccodes.codes_get(gid, k)
-                    for k in ("validityDate", "validityTime", "startStep", "endStep",
-                              "stepType", "numberOfPoints", "gridType", "shortName")
+                    for k in ("validityDate", "validityTime", "stepType", "numberOfPoints",
+                              "gridType", "shortName")
                 }
+                chiavi["startStep"] = int(eccodes.codes_get_long(gid, "startStep"))
+                chiavi["endStep"] = int(eccodes.codes_get_long(gid, "endStep"))
                 valori = eccodes.codes_get_values(gid).astype(np.float64)
                 if eccodes.codes_get(gid, "bitmapPresent"):
                     valori[valori == eccodes.codes_get(gid, "missingValue")] = np.nan
