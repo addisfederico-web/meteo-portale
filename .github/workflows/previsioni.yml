@@ -15,8 +15,9 @@ on:
 permissions:
   contents: write
 
+# stesso gruppo del workflow ECMWF: le pubblicazioni sul branch dati non si sovrappongono
 concurrency:
-  group: previsioni
+  group: pubblica-dati
   cancel-in-progress: false
 
 jobs:
@@ -75,12 +76,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp README_DATI.md "$RUNNER_TEMP/uscita/README.md"
-          cd "$RUNNER_TEMP/uscita"
-          git init -q -b dati
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Previsioni corsa $(python -c 'import json;print(json.load(open("stato.json"))["corsa"])')"
-          # il branch contiene solo l'ultima corsa: nessuno storico, il repository non cresce
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" dati
+          ./pubblica_dati.sh "$RUNNER_TEMP/uscita" \
+            "Previsioni ICON-2I corsa $(python -c 'import json;print(json.load(open("'"$RUNNER_TEMP"'/uscita/stato.json"))["corsa"])')"

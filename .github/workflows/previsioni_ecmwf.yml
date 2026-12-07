@@ -1,0 +1,58 @@
+name: Aggiorna previsioni ECMWF (15 giorni)
+
+# ECMWF pubblica la corsa delle 00 UTC verso le 07:40 UTC e quella delle 12 verso le 19:40 UTC.
+# Il secondo orario di ogni coppia recupera i ritardi; se la corsa è già elaborata non fa nulla.
+on:
+  schedule:
+    - cron: "10 8,10,20,22 * * *"
+  workflow_dispatch:
+    inputs:
+      forza:
+        description: "Rielabora anche se la corsa è già stata elaborata"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# stesso gruppo del workflow ICON-2I: le pubblicazioni sul branch dati non si sovrappongono
+concurrency:
+  group: pubblica-dati
+  cancel-in-progress: false
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Installa dipendenze Python
+        run: pip install -r requirements.txt
+
+      - name: Stato dell'ultima corsa pubblicata
+        run: |
+          if git fetch -q --depth 1 origin dati 2>/dev/null; then
+            git show origin/dati:stato_ecmwf.json > "$RUNNER_TEMP/stato_ecmwf.json" || true
+          fi
+
+      - name: Scarica ed elabora
+        id: elabora
+        run: |
+          python previsioni_ecmwf.py --uscita "$RUNNER_TEMP/uscita" \
+            --stato-precedente "$RUNNER_TEMP/stato_ecmwf.json" ${{ inputs.forza && '--forza' || '' }}
+
+      - name: Pubblica sul branch dati
+        if: steps.elabora.outputs.aggiornato == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./pubblica_dati.sh "$RUNNER_TEMP/uscita" \
+            "Previsioni ECMWF corsa $(python -c 'import json;print(json.load(open("'"$RUNNER_TEMP"'/uscita/stato_ecmwf.json"))["corsa"])')"
