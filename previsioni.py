@@ -195,9 +195,9 @@ def xyz(lat, lon):
     return np.column_stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
 
 
-def punti_griglia(punti, lat, lon, terra):
+def punti_griglia(punti, lat, lon, terra, raggio_km=5):
     """Indice del punto di griglia per ogni comune: il più vicino, ma di terraferma se ce n'è uno
-    entro ~5 km (evita che un comune costiero prenda un punto in mare)."""
+    entro raggio_km (evita che un comune costiero prenda un punto in mare)."""
     albero = cKDTree(xyz(lat, lon))
     plat = np.array([p["lat"] for p in punti])
     plon = np.array([p["lon"] for p in punti])
@@ -208,7 +208,7 @@ def punti_griglia(punti, lat, lon, terra):
         j = 0
         if terra is not None and terra[idx[i, 0]] < 0.5:
             for k in range(1, idx.shape[1]):
-                if dist_km[i, k] <= 5 and terra[idx[i, k]] >= 0.5:
+                if dist_km[i, k] <= raggio_km and terra[idx[i, k]] >= 0.5:
                     j = k
                     break
             else:
@@ -218,9 +218,9 @@ def punti_griglia(punti, lat, lon, terra):
     distanze = np.array(distanze)
     print(f"Distanza dal punto di griglia: media {distanze.mean():.2f} km, massima {distanze.max():.2f} km; "
           f"{in_mare} comuni senza punto di terraferma vicino")
-    lontani = [(punti[i]["codice_istat"], punti[i]["comune"]) for i in np.where(distanze > 5)[0]]
+    lontani = [(punti[i]["codice_istat"], punti[i]["comune"]) for i in np.where(distanze > raggio_km)[0]]
     if lontani:
-        print(f"Comuni a più di 5 km dal punto di griglia (fuori dal dominio?): {lontani[:20]}")
+        print(f"{len(lontani)} comuni a più di {raggio_km} km dal punto di griglia: {lontani[:10]}")
     return np.array(scelti), distanze
 
 

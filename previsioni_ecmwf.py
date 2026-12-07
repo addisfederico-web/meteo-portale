@@ -207,7 +207,7 @@ def main():
         if "lsm" not in campi0 or "z" not in campi0:
             avvisi.append("maschera terra-mare o orografia mancanti al passo 0")
         terra = campi0.get("lsm")
-        indici, distanze = base.punti_griglia(punti, lat, lon, terra)
+        indici, distanze = base.punti_griglia(punti, lat, lon, terra, raggio_km=25)
         quota_mod = campi0["z"][indici] / 9.80665 if "z" in campi0 else np.full(len(punti), np.nan)
         dislivello = np.clip(np.nan_to_num(quota_mod - alt, nan=0.0), -base.MAX_DISLIVELLO, base.MAX_DISLIVELLO)
         correzione = base.GRADIENTE * dislivello

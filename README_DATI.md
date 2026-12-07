@@ -58,6 +58,16 @@ Una riga per comune e ora, circa 72 ore. Il file è compresso con gzip.
 | `cape` | Energia disponibile per i temporali (J/kg) |
 | `indice_fulmini` | Indice di potenziale fulmini (LPI, J/kg) |
 
+## previsioni_giornaliere_ecmwf.csv
+
+Riepilogo giornaliero fino a 15 giorni dal modello ECMWF IFS (griglia di 0,25°, circa 25 km; temperatura corretta per la quota del comune). Compaiono solo i giorni coperti per almeno 18 ore. Colonne come il file ICON, più `giorno_previsione` (1 = oggi) e `ore_coperte`; mancano le ore di sole, che il modello non fornisce in modo diretto. `rischio_temporali` è stimato dall'instabilità (CAPE) e dalla pioggia.
+
+## previsioni_ecmwf.csv.gz
+
+Serie a intervalli di 3 ore (fino a +144 h) e di 6 ore (fino a +360 h). `data_ora` è la fine dell'intervallo; pioggia, neve, raffica e temperature minima/massima si riferiscono all'intervallo (`ore_intervallo`); le altre grandezze all'istante.
+
+Fonte: adattato da "ECMWF IFS 15-day Forecast Data" di ECMWF, licenza CC BY 4.0, https://data.ecmwf.int/forecasts/
+
 ## punti_comuni.csv
 
 Il punto usato per ogni comune: `lat`, `lon`, `altitudine` del comune, `quota_modello` del punto di griglia, `distanza_punto_griglia_km` e `correzione_temperatura` applicata in °C.
