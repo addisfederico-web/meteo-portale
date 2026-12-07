@@ -407,8 +407,11 @@ def main():
 
     precedente = None
     if args.stato_precedente and os.path.exists(args.stato_precedente):
-        with open(args.stato_precedente, encoding="utf-8") as f:
-            precedente = json.load(f).get("corsa")
+        try:
+            with open(args.stato_precedente, encoding="utf-8") as f:
+                precedente = json.load(f).get("corsa")
+        except (json.JSONDecodeError, OSError):
+            precedente = None  # primo avvio: nessuno stato pubblicato
     print(f"Ultima corsa elaborata: {precedente}")
 
     with open(PUNTI, encoding="utf-8") as f:
