@@ -48,6 +48,28 @@ jobs:
           python previsioni.py --uscita "$RUNNER_TEMP/uscita" --stato-precedente "$RUNNER_TEMP/stato.json" \
             ${{ inputs.forza && '--forza' || '' }}
 
+      - name: Salva l'archivio giornaliero
+        if: steps.elabora.outputs.aggiornato == 'true'
+        run: |
+          shopt -s nullglob
+          file=("$RUNNER_TEMP"/uscita/archivio_*.csv.gz)
+          [ ${#file[@]} -eq 0 ] && { echo "Nessun giorno da archiviare (corsa delle 00)"; exit 0; }
+          for f in "${file[@]}"; do
+            giorno=$(basename "$f" .csv.gz); giorno=${giorno#archivio_}
+            mkdir -p "archivio/${giorno:0:4}"
+            mv "$f" "archivio/${giorno:0:4}/${giorno}.csv.gz"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add archivio
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Archivio meteo ${giorno}"
+          for i in 1 2 3; do
+            git pull -q --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push -q && exit 0
+            sleep 10
+          done
+          exit 1
+
       - name: Pubblica sul branch dati
         if: steps.elabora.outputs.aggiornato == 'true'
         env:

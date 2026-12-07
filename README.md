@@ -17,6 +17,10 @@ I file si trovano nel branch **`dati`**, che contiene sempre e solo l'ultima cor
 
 Il contenuto di ogni file è descritto in [README_DATI.md](README_DATI.md).
 
+## Archivio giornaliero
+
+Nella cartella `archivio/AAAA/AAAA-MM-GG.csv.gz` del branch principale resta un file per ogni giorno, con il riepilogo di tutti i comuni: temperature minima e massima, pioggia, neve, ore di sole, radiazione, nuvolosità, umidità, vento, pressione, zero termico, neve al suolo e condizione. Il file viene dalla corsa delle 12 UTC del giorno prima, che copre la giornata intera con la previsione più ravvicinata disponibile (da 11 a 35 ore). Non sono misure delle stazioni: è il dato del modello a breve termine. Lo storico serve a mostrare com'è stato il tempo nei mesi passati. L'archivio parte dall'8 dicembre 2026 e cresce di circa 150 KB al giorno.
+
 ## Come funziona
 
 1. **Punto del comune** (`punti_comuni.py`, ogni mese): per ogni comune si prende il centro abitato che porta il suo nome in OpenStreetMap. Se non c'è, si usa il centro abitato principale del comune oppure, come ultima scelta, un punto interno al confine Istat. La quota è quella della casa comunale (Tabella A del D.P.R. 412/1993). Il risultato è in `dati/punti_comuni.csv`.

@@ -84,6 +84,12 @@ CONDIZIONI = {
     "neve": "Neve",
     "temporale": "Temporale",
 }
+CAMPI_ARCHIVIO = [
+    "codice_istat", "data", "temperatura_min", "temperatura_max", "precipitazione_mm", "ore_pioggia",
+    "neve_cm", "ore_sole", "radiazione_kwh_m2", "nuvolosita_media", "umidita_media", "vento_medio_kmh",
+    "raffica_max_kmh", "direzione_vento", "pressione_media_hpa", "zero_termico_min_m",
+    "neve_al_suolo_max_cm", "codice_condizione",
+]
 SETTORI = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
 
 sessione = requests.Session()
@@ -544,6 +550,10 @@ def main():
                         "temperatura_suolo_min", "temperatura_suolo_max", "cape_max", "indice_fulmini_max",
                         "rischio_temporali"]
         giorni = Counter()
+        # Archivio: con la corsa delle 12 UTC il giorno seguente è coperto per intero (da +11 a +35 ore);
+        # è la previsione a più breve termine disponibile per una giornata completa e viene conservata.
+        giorno_archivio = (corsa_dt + timedelta(days=1)).date() if corsa_dt.hour == 12 else None
+        righe_archivio = []
         with open(os.path.join(args.uscita, "previsioni_giornaliere.csv"), "w", encoding="utf-8",
                   newline="") as f:
             w = csv.DictWriter(f, fieldnames=campi_giorno)
@@ -554,7 +564,7 @@ def main():
                 giorni[data.isoformat()] += 1
                 cod = condizione_giornaliera(ore)
                 media = lambda k: float(np.nanmean([o[k] for o in ore]))
-                w.writerow({
+                riga = {
                     "codice_istat": punti[i]["codice_istat"], "comune": punti[i]["comune"],
                     "sigla_provincia": punti[i]["sigla_provincia"], "data": data.isoformat(),
                     "ore_previste": len(ore), "dalle": f'{min(o["ora_locale"] for o in ore):02d}:00',
@@ -583,7 +593,18 @@ def main():
                     "cape_max": r0(nan_max([o["cape"] for o in ore])),
                     "indice_fulmini_max": r1(nan_max([o["lpi"] for o in ore])),
                     "rischio_temporali": rischio_temporali(ore),
-                })
+                }
+                w.writerow(riga)
+                if data == giorno_archivio and len(ore) == 24:
+                    righe_archivio.append({k: riga[k] for k in CAMPI_ARCHIVIO})
+
+        if righe_archivio:
+            with gzip.open(os.path.join(args.uscita, f"archivio_{giorno_archivio.isoformat()}.csv.gz"), "wt",
+                           encoding="utf-8", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=CAMPI_ARCHIVIO)
+                w.writeheader()
+                w.writerows(righe_archivio)
+            print(f"Archivio del {giorno_archivio}: {len(righe_archivio)} comuni")
 
         with open(os.path.join(args.uscita, "punti_comuni.csv"), "w", encoding="utf-8", newline="") as f:
             w = csv.writer(f)
@@ -605,6 +626,7 @@ def main():
             "ultima_ora": istanti[-1].astimezone(ROMA).isoformat(timespec="minutes"),
             "ore": len(istanti),
             "giorni": dict(sorted(giorni.items())),
+            "archivio": giorno_archivio.isoformat() if righe_archivio else None,
             "avvisi": sorted(set(avvisi)),
         }
         with open(os.path.join(args.uscita, "stato.json"), "w", encoding="utf-8") as f:
