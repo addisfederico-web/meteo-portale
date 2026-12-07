@@ -1,0 +1,64 @@
+name: Aggiorna previsioni
+
+# Il modello ICON-2I gira alle 00 e alle 12 UTC e i file arrivano su MeteoHub circa 1 ora e 45 minuti dopo.
+# Il secondo orario di ogni coppia recupera le corse pubblicate in ritardo; se la corsa è già elaborata non fa nulla.
+on:
+  schedule:
+    - cron: "35 2,4,14,16 * * *"
+  workflow_dispatch:
+    inputs:
+      forza:
+        description: "Rielabora anche se la corsa è già stata elaborata"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: previsioni
+  cancel-in-progress: false
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Installa dipendenze Python
+        run: pip install -r requirements.txt
+
+      - name: Stato dell'ultima corsa pubblicata
+        run: |
+          if git fetch -q --depth 1 origin dati 2>/dev/null; then
+            git show origin/dati:stato.json > "$RUNNER_TEMP/stato.json" || true
+          fi
+
+      - name: Scarica ed elabora
+        id: elabora
+        run: |
+          python previsioni.py --uscita "$RUNNER_TEMP/uscita" --stato-precedente "$RUNNER_TEMP/stato.json" \
+            ${{ inputs.forza && '--forza' || '' }}
+
+      - name: Pubblica sul branch dati
+        if: steps.elabora.outputs.aggiornato == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp README_DATI.md "$RUNNER_TEMP/uscita/README.md"
+          cd "$RUNNER_TEMP/uscita"
+          git init -q -b dati
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Previsioni corsa $(python -c 'import json;print(json.load(open("stato.json"))["corsa"])')"
+          # il branch contiene solo l'ultima corsa: nessuno storico, il repository non cresce
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" dati

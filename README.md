@@ -1,0 +1,46 @@
+# meteo-portale
+
+Previsioni meteo a 3 giorni per tutti i comuni italiani, aggiornate due volte al giorno dal modello ICON-2I dell'Agenzia ItaliaMeteo (open data).
+
+Per chi cerca casa o la visita: che tempo farà nei prossimi giorni nel comune, ora per ora e giorno per giorno.
+
+## Dove sono i dati
+
+I file si trovano nel branch **`dati`**, che contiene sempre e solo l'ultima corsa del modello. Ogni aggiornamento sostituisce il precedente, così il repository non cresce. Indirizzi diretti:
+
+| File | Indirizzo |
+|---|---|
+| Previsioni giornaliere | `https://raw.githubusercontent.com/addisfederico-web/meteo-portale/dati/previsioni_giornaliere.csv` |
+| Previsioni orarie (gzip) | `https://raw.githubusercontent.com/addisfederico-web/meteo-portale/dati/previsioni_orarie.csv.gz` |
+| Punti usati e correzioni | `https://raw.githubusercontent.com/addisfederico-web/meteo-portale/dati/punti_comuni.csv` |
+| Stato dell'ultima corsa | `https://raw.githubusercontent.com/addisfederico-web/meteo-portale/dati/stato.json` |
+
+Il contenuto di ogni file è descritto in [README_DATI.md](README_DATI.md).
+
+## Come funziona
+
+1. **Punto del comune** (`punti_comuni.py`, ogni mese): per ogni comune si prende il centro abitato che porta il suo nome in OpenStreetMap. Se non c'è, si usa il centro abitato principale del comune oppure, come ultima scelta, un punto interno al confine Istat. La quota è quella della casa comunale (Tabella A del D.P.R. 412/1993). Il risultato è in `dati/punti_comuni.csv`.
+2. **Previsioni** (`previsioni.py`, dopo ogni corsa delle 00 e delle 12 UTC):
+   - scarica da MeteoHub la corsa più recente completa di ICON-2I (griglia di circa 2 km, passo orario, circa 72 ore);
+   - per ogni comune prende il punto di griglia più vicino. Per i comuni costieri preferisce un punto di terraferma entro 5 km, così la temperatura non è quella del mare;
+   - corregge temperatura e punto di rugiada per la differenza tra la quota del modello e quella del comune (6,5 °C ogni 1.000 m). Questo conta molto nei comuni di montagna e di valle;
+   - trasforma le piogge e le nevicate cumulate dall'inizio della corsa in valori orari;
+   - scrive le previsioni orarie e un riepilogo per giorno in ora italiana.
+
+Se la corsa più recente è già stata elaborata, il workflow termina senza fare nulla.
+
+## Workflow
+
+| Workflow | Quando | Cosa fa |
+|---|---|---|
+| `previsioni.yml` | 02:35, 04:35, 14:35 e 16:35 UTC (03:35, 05:35, 15:35 e 17:35 con l’ora solare) | Elabora la nuova corsa e la pubblica sul branch `dati` |
+| `punti_comuni.yml` | il 3 di ogni mese | Ricalcola i punti dei comuni (fusioni, nuovi codici Istat) |
+
+`punti_comuni.py` legge i centri abitati e le quote da repository privati. Per leggerli il workflow mensile usa il secret `DATI_TOKEN`, un token con accesso in lettura. Se il secret manca, i comuni già presenti mantengono il loro punto e solo i comuni nuovi ricevono un punto calcolato dal confine Istat.
+
+## Fonti
+
+- Previsioni: modello ICON-2I, Agenzia ItaliaMeteo / Arpae Emilia-Romagna, distribuito da MeteoHub (`meteohub.agenziaitaliameteo.it`) come open data
+- Confini comunali e provinciali: Istat
+- Centri abitati: © contributori OpenStreetMap (ODbL)
+- Quote delle case comunali: D.P.R. 412/1993, Tabella A
